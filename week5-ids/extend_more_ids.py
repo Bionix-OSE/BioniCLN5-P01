@@ -7,7 +7,7 @@ import re
 # ============================================================
 
 EXISTING_FILE = Path("ids_expanded.txt")
-LV0_FILE = Path("ids_lv0.txt")
+LV2_FILE = Path("ids_lv2.txt")
 OUTPUT_FILE = Path("ids_expanded_updated.txt")
 LOG_FILE = Path("ids_update_warnings.txt")
 
@@ -85,6 +85,14 @@ def normalize_ids(raw_ids, char, warnings):
     # Chỉ lấy phương án đầu tiên trước dấu ;
     ids = raw_ids.split(";", 1)[0].strip()
 
+    # Bỏ qua IDS có cú pháp mở rộng
+    if "#" in ids:
+        warnings.append(
+            f"{char} (U+{ord(char):04X}): "
+            f"Bỏ qua do chứa cú pháp mở rộng: {ids}"
+        )
+        return None
+
     # Loại bỏ dấu \ dùng ở cuối dòng trong định dạng nguồn
     ids = ids.rstrip("\\").strip()
 
@@ -94,9 +102,6 @@ def normalize_ids(raw_ids, char, warnings):
     # Bỏ các chú giải/hậu tố trong ngoặc đơn:
     # (.), (K), (d), (H), (t), ...
     ids = re.sub(r"\([^)]*\)", "", ids)
-
-    # Bỏ dấu # đánh dấu cú pháp mở rộng
-    ids = ids.replace("#", "")
 
     # Bỏ dấu chấm dùng để phân cách các thành phần
     ids = ids.replace(".", "")
@@ -127,14 +132,14 @@ def normalize_ids(raw_ids, char, warnings):
 
 def load_new_ids(file_path, existing_chars, warnings):
     """
-    Đọc ids_lv0.txt.
+    Đọc ids_lv2.txt.
     Chỉ lấy ký tự chưa xuất hiện trong ids_expanded.txt.
 
     Với mỗi dòng, chọn trường IDS đầu tiên sau ký tự,
     rồi chọn phương án đầu tiên trước dấu ;.
     """
     new_ids = {}
-    seen_in_lv0 = set()
+    seen_in_lv2 = set()
 
     with file_path.open("r", encoding="utf-8-sig") as f:
         for line_number, line in enumerate(f, start=1):
@@ -171,12 +176,12 @@ def load_new_ids(file_path, existing_chars, warnings):
             if char in existing_chars:
                 continue
 
-            # Tránh thêm trùng nếu ids_lv0 có nhiều dòng
+            # Tránh thêm trùng nếu ids_lv2 có nhiều dòng
             # cho cùng một ký tự.
-            if char in seen_in_lv0:
+            if char in seen_in_lv2:
                 continue
 
-            seen_in_lv0.add(char)
+            seen_in_lv2.add(char)
 
             # Chọn IDS ở cột đầu tiên có nội dung.
             raw_ids = next(
@@ -195,6 +200,9 @@ def load_new_ids(file_path, existing_chars, warnings):
             normalized = normalize_ids(
                 raw_ids, char, warnings
             )
+
+            if normalized is None:
+                continue
 
             new_ids[char] = normalized
 
@@ -238,7 +246,7 @@ def expand_character(char, decomposition_map, stack=None):
 # ============================================================
 
 def main():
-    for path in (EXISTING_FILE, LV0_FILE):
+    for path in (EXISTING_FILE, LV2_FILE):
         if not path.exists():
             raise FileNotFoundError(
                 f"Không tìm thấy file: {path.resolve()}"
@@ -253,7 +261,7 @@ def main():
 
     # Đọc và chuẩn hóa các ký tự mới
     new_map = load_new_ids(
-        LV0_FILE,
+        LV2_FILE,
         existing_chars,
         warnings
     )
