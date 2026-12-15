@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import torch
 
-from crop_characters import export_page_crops, iter_page_crops
+from crop_characters import compute_crop_boxes, export_page_crops, iter_page_crops
 
 
 SPECIAL_TOKENS = {0: "<pad>", 1: "<sos>", 2: "<eos>"}
@@ -38,6 +38,27 @@ RAW_MTH1000_SAMPLES = (
     ("mth1000_raw_ming", "明", "009.jpg", (480.0, 720.0, 528.0, 795.0)),
     ("mth1000_raw_lin", "林", "01-V001P000D.png", (949.0, 928.0, 1007.0, 1009.0)),
 )
+
+# Five visually verified authentic Chữ Nôm characters from NomNaOCR (Tale of Kieu 1871/page001.jpg)
+# Opening lines: "Trăm năm trong cõi người (𠊛) ta (些) / Chữ (𡨸) tài chữ mệnh khéo là ghét (恄) nhau (饒)"
+RAW_NOMNAOCR_NOM_SAMPLES = (
+    ("kieu1871_nguoi", "𠊛", "Tale of Kieu 1871/page001.jpg", (0.930163, 0.293424, 0.067502, 0.058436)),
+    ("kieu1871_ta", "些", "Tale of Kieu 1871/page001.jpg", (0.929425, 0.345176, 0.059938, 0.039755)),
+    ("kieu1871_chu", "𡨸", "Tale of Kieu 1871/page001.jpg", (0.932925, 0.493875, 0.064975, 0.056817)),
+    ("kieu1871_ghet", "恄", "Tale of Kieu 1871/page001.jpg", (0.936091, 0.876281, 0.060990, 0.055238)),
+    ("kieu1871_nhau", "饒", "Tale of Kieu 1871/page001.jpg", (0.936239, 0.938997, 0.065557, 0.065885)),
+)
+
+
+def crop_expanded_yolo_box(
+    image: Image.Image,
+    normalized_xywh: tuple[float, float, float, float],
+    expand_ratio: float = 1.2,
+) -> Image.Image:
+    """Crop a 1.2x expanded square around a normalized YOLO xywh box."""
+    rgb = image.convert("RGB")
+    _px, expanded = compute_crop_boxes(normalized_xywh, rgb.width, rgb.height, expand_ratio=expand_ratio)
+    return rgb.crop(expanded)
 
 
 def sha256_file(path: Path) -> str:
@@ -235,6 +256,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("/data/shared/project2026/tkh-mth2k2/MTH1000/images"),
         help="Raw un-inverted MTH1000 page images directory.",
     )
+    parser.add_argument(
+        "--nomnaocr-images-dir",
+        type=Path,
+        default=Path("/data/shared/project2026/nomnaocr/images"),
+        help="Raw historical NomNaOCR page images directory.",
+    )
     parser.add_argument("--output-dir", type=Path, required=True, help="Output directory for Week 6 reports.")
     parser.add_argument("--top-k", type=int, default=5)
     return parser
@@ -290,24 +317,24 @@ def main(argv: list[str] | None = None) -> int:
         chinese_samples, runtime, config, vocabulary, ids_map, preprocess, RecognitionCrop, top_k=args.top_k
     )
 
-    font_path = args.lab_workspace / "models/nom-ids/assets/NomNaTong-Regular.ttf"
-    nom_chars = [("nom_nam", "喃"), ("nom_chu", "𡨸"), ("nom_nguoi", "𠊛"), ("nom_troi", "𡗶"), ("nom_ngay", "𣈜")]
+    nom_dir = args.output_dir / "reference_nom_crops"
+    nom_dir.mkdir(parents=True, exist_ok=True)
     nom_samples = []
-    if font_path.is_file():
-        rendered_dir = args.output_dir / "reference_nom_crops"
-        rendered_dir.mkdir(parents=True, exist_ok=True)
-        for name, char in nom_chars:
-            img = render_reference_glyph(char, font_path, size=128)
-            out_png = rendered_dir / f"{name}_{ord(char):04X}.png"
-            img.save(out_png)
-            nom_samples.append((name, char, img, f"NomNaTong-Regular.ttf:{char}"))
+    for name, char, img_rel, norm_xywh in RAW_NOMNAOCR_NOM_SAMPLES:
+        src_img_path = args.nomnaocr_images_dir / img_rel
+        if src_img_path.is_file():
+            with Image.open(src_img_path) as raw_page:
+                crop_img = crop_expanded_yolo_box(raw_page, norm_xywh, expand_ratio=expand_ratio)
+            out_png = nom_dir / f"{name}_{ord(char):05X}.png"
+            crop_img.save(out_png)
+            nom_samples.append((name, char, crop_img, f"nomnaocr/images/{img_rel}"))
 
     nom_inspection = inspect_labeled_samples(
         nom_samples, runtime, config, vocabulary, ids_map, preprocess, RecognitionCrop, top_k=args.top_k
     )
     print(
-        f"[3/4] Inspected {len(chinese_inspection)} raw un-inverted historical Chinese crops "
-        f"and {len(nom_inspection)} reference Nôm crops."
+        f"[3/4] Inspected {len(chinese_inspection)} raw historical Chinese crops (MTH1000) "
+        f"and {len(nom_inspection)} authentic historical Nôm crops (NomNaOCR Tale of Kieu 1871)."
     )
 
     # 4. Export unlabeled crops for one full page from Week 4 detector handoff & run forward pass

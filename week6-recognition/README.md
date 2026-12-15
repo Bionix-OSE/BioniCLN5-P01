@@ -10,7 +10,7 @@ All large artifacts (detector predictions, character crops, checkpoints, JSONL r
   - Preserves zero-based detector-row `box_id`, `class_id`, optional `confidence`, `normalized_box`, `pixel_box`, `expanded_box`, `crop_size`, and `crop_path`.
   - Centers each crop on its detector box with nominal square side `1.2 × max(pixel_width, pixel_height)`, clipped to `[0, W] × [0, H]` via consistent `round(...)` conversion.
   - Saves unlabeled RGB PNG crops plus `manifest.json`, `manifest.tsv`, and an optional `contact_sheet.png`.
-- `inspect_logits.py`: Runs the Week 6 tiny-logits check, loads the pinned `LitBTTR` checkpoint via `nom_ocr_lab.recognition_runtime`, inspects raw un-inverted historical Chinese crops (`MTH1000/images`), reference Nôm crops (`NomNaTong`), and one complete page from the Week 4 detector handoff, saving per-box JSONL top-token reports for both `<sos>` (L2R) and `<eos>` (R2L) prefixes.
+- `inspect_logits.py`: Runs the Week 6 tiny-logits check, loads the pinned `LitBTTR` checkpoint via `nom_ocr_lab.recognition_runtime`, inspects raw un-inverted historical Chinese crops (`MTH1000/images`), authentic historical Chữ Nôm crops (`NomNaOCR` — *Tale of Kieu 1871*), and one complete page from the Week 4 detector handoff, saving per-box JSONL top-token reports for both `<sos>` (L2R) and `<eos>` (R2L) prefixes.
 - `week6_logits_notebook.ipynb`: Executed Week 6 inspection notebook that loads `RecognitionConfig` & `RecognizerRuntime` directly and calls `teacher_forced_logits(crops, prefixes)` live (without calling `greedy_search`).
 
 ## Runtime & Preprocessing Configuration
