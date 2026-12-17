@@ -36,7 +36,7 @@ from decoder import (
 
 
 def _load_crop_helpers(team_repo_root: Path):
-    w6_dir = str((team_repo_root / "week6_recognition").resolve())
+    w6_dir = str((team_repo_root / "week6-recognition").resolve())
     if w6_dir not in sys.path:
         sys.path.insert(0, w6_dir)
     from crop_characters import compute_crop_boxes, parse_yolo_label_file
