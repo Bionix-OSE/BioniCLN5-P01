@@ -8,7 +8,7 @@ import re
 
 EXISTING_FILE = Path("ids_expanded.txt")
 LV2_FILE = Path("ids_lv2.txt")
-OUTPUT_FILE = Path("ids_expanded_updated.txt")
+OUTPUT_FILE = Path("ids_final.txt")
 LOG_FILE = Path("ids_update_warnings.txt")
 
 
@@ -23,6 +23,9 @@ def is_ids_operator(char):
         or code == 0x31EF
     )
 
+def remove_bracket_suffixes(ids):
+    # Xóa mọi nội dung nằm trong ngoặc vuông
+    return re.sub(r"\[[^\]]*\]", "", ids).strip()
 
 # ============================================================
 # 2. ĐỌC FILE IDS ĐÃ CÓ
@@ -59,7 +62,7 @@ def load_existing_ids(file_path):
 
             if char:
                 existing_chars.add(char)
-                decomposition_map[char] = ids
+                decomposition_map[char] = remove_bracket_suffixes(ids)
 
     return lines, decomposition_map, existing_chars
 
@@ -96,11 +99,7 @@ def normalize_ids(raw_ids, char, warnings):
     # Loại bỏ dấu \ dùng ở cuối dòng trong định dạng nguồn
     ids = ids.rstrip("\\").strip()
 
-    # Bỏ chú giải trong ngoặc vuông, ví dụ [b]
-    ids = re.sub(r"\[[^\]]*\]", "", ids)
-
-    # Bỏ các chú giải/hậu tố trong ngoặc đơn:
-    # (.), (K), (d), (H), (t), ...
+    ids = remove_bracket_suffixes(ids)
     ids = re.sub(r"\([^)]*\)", "", ids)
 
     # Bỏ dấu chấm dùng để phân cách các thành phần
@@ -124,7 +123,6 @@ def normalize_ids(raw_ids, char, warnings):
         return char
 
     return ids
-
 
 # ============================================================
 # 4. ĐỌC IDS_LV0 VÀ LẤY CÁC KÝ TỰ MỚI
@@ -282,14 +280,35 @@ def main():
     # Giữ nguyên toàn bộ các dòng gốc của file cũ,
     # chỉ nối thêm những ký tự mới.
     with OUTPUT_FILE.open(
-        "w", encoding="utf-8", newline="\n"
-    ) as f:
-        for line in original_lines:
-            f.write(line + "\n")
+    "w", encoding="utf-8", newline="\n") as f:
 
+        # 1. Xử lý lại toàn bộ dữ liệu cũ
+        for line in original_lines:
+            if not line.strip():
+                f.write("\n")
+                continue
+
+            parts = line.split("\t", 2)
+
+            if len(parts) == 3:
+                unicode_code, char, ids = parts
+
+                # Xóa hậu tố trong IDS cũ
+                ids = remove_bracket_suffixes(ids)
+
+                f.write(
+                    f"{unicode_code}\t{char}\t{ids}\n"
+                )
+            else:
+                f.write(line + "\n")
+
+        # 2. Ghi các ký tự mới đã được chuẩn hóa
         for char, ids in expanded_new_map.items():
             codepoint = f"U+{ord(char):04X}"
-            f.write(f"{codepoint}\t{char}\t{ids}\n")
+
+            f.write(
+                f"{codepoint}\t{char}\t{ids}\n"
+            )
 
     # Ghi cảnh báo để dễ rà soát dữ liệu đặc biệt
     with LOG_FILE.open(
